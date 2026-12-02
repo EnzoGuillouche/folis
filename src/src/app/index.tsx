@@ -1,30 +1,56 @@
+import { useMemo } from 'react';
 import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
 import { HintRow } from '@/components/hint-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+import { SHEETS, useExcel } from '@/components/Excel/UseExcel';
+import { toSheetsExportUrl, getCell, getTable } from '@/components/Excel/Read';
+
+import { Joueur } from '@/components/Joueur';
+
+const SHEET_URL = ('https://docs.google.com/spreadsheets/d/e/2PACX-1vQT7LniFZLuVgd9SHoKZTcXHXyGsvBUpokqK5RNEEfmfbnj7VHSRp5elbWfuq-uqTie4W0zJtMzPEYA/pub?output=xlsx');
+const EXPORT_URL = toSheetsExportUrl(SHEET_URL);
+
+function ExcelJoueursScreen() {
+  const { wb, loading, error } = useExcel(EXPORT_URL);
+
+  const parsed = useMemo(() => {
+    if (!wb) return null;
+    try {
+      return {
+        joueurs: getTable<any>(wb, SHEETS.joueurs),
+        total: getCell(wb, SHEETS.joueurs, 'B3'),
+      };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  }, [wb]);
+
+  if (loading) return <ActivityIndicator />;
+  if (error) return <ThemedText>Erreur : {error}</ThemedText>;
+  if (!parsed) return null;
+  if ('error' in parsed) return <ThemedText>Feuille introuvable : {parsed.error}</ThemedText>;
+
+  const { joueurs, total } = parsed;
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <View style={{ flex: 1, padding: 16 }}>
+      {joueurs.slice(2, total+2).map((joueur, index) => {
+        const valeurs = Object.values(joueur)
+          .filter((valeur) => valeur !== null && valeur !== '')
+          .map(String)
+          .join('         |         ');
+
+         
+
+        return <ThemedText key={index}>{valeurs}</ThemedText>;
+      })}
+    </View>
   );
 }
 
@@ -33,29 +59,18 @@ export default function HomeScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
           <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
+            Folis
           </ThemedText>
         </ThemedView>
 
         <ThemedText type="code" style={styles.code}>
-          get started
+          Joueurs
         </ThemedText>
 
         <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
+            <ExcelJoueursScreen />
         </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
       </SafeAreaView>
     </ThemedView>
   );
@@ -80,7 +95,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flex: 1,
     paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    gap: Spacing.two,
   },
   title: {
     textAlign: 'center',
